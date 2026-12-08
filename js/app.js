@@ -9,6 +9,8 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     bindNavigation();
+    bindAuthSystem();
+    bindImpactShowcase();
     bindLanguageToggle();
     bindHomeStatsAndScore();
     bindReportForm();
@@ -18,8 +20,10 @@
     bindAssistantControls();
     bindAdminDashboard();
     bindModals();
+    syncAuthUI();
     renderQuiz();
     renderRecentReportChips();
+    initScrollAnimations();
 
     // Support initial URL hash
     const initialPage = (location.hash || "#home").replace("#", "");
@@ -103,6 +107,9 @@
     }
 
     renderQuiz();
+    if (window.NarmadaAssistant?.refreshLanguage) {
+      window.NarmadaAssistant.refreshLanguage();
+    }
   }
 
   /* ==================== STATS & AWARENESS SCORE ==================== */
@@ -270,6 +277,8 @@
       }
 
       form.reset();
+      syncAuthUI();
+      showToast(`Report ${reportId} submitted! +25 Awareness Points earned.`, "success");
       uploadedPhotoDataUrl = "";
       document.getElementById("photoPreview")?.classList.add("hidden");
       document.getElementById("uploadPlaceholder")?.classList.remove("hidden");
@@ -363,8 +372,8 @@
       report.status === "Resolved"
         ? "badge-green"
         : report.status === "Under Review"
-        ? "badge-amber"
-        : "badge-red";
+          ? "badge-amber"
+          : "badge-red";
 
     box.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
@@ -395,11 +404,10 @@
             ${lang === "hi" ? "शाबाश!" : "Great Job!"} ${quizState.correct} / ${questions.length}
           </h4>
           <p class="muted" style="margin-bottom:1rem;">
-            ${
-              lang === "hi"
-                ? `आपने इस क्विज़ में +${ptsEarned} जागरूकता अंक अर्जित किए।`
-                : `You earned +${ptsEarned} Awareness Points in this round!`
-            }
+            ${lang === "hi"
+          ? `आपने इस क्विज़ में +${ptsEarned} जागरूकता अंक अर्जित किए।`
+          : `You earned +${ptsEarned} Awareness Points in this round!`
+        }
           </p>
           <button class="btn btn-primary" id="restartQuizBtn">
             ${lang === "hi" ? "पुनः क्विज़ खेलें" : "Play Quiz Again"}
@@ -464,8 +472,8 @@
                 ? "अगला प्रश्न →"
                 : "Next Question →"
               : lang === "hi"
-              ? "परिणाम देखें"
-              : "See Results";
+                ? "परिणाम देखें"
+                : "See Results";
 
           fb.innerHTML = `
             <div><strong>${isCorrect ? (lang === "hi" ? "✓ सही उत्तर! (+10 अंक)" : "✓ Correct! (+10 pts)") : (lang === "hi" ? "✕ गलत उत्तर" : "✕ Incorrect")}</strong></div>
@@ -521,28 +529,258 @@
       window.NarmadaAssistant.handleUserQuestion(q);
     });
 
-    document.querySelectorAll(".prompt-chip").forEach((chip) => {
-      chip.addEventListener("click", () => {
-        const prompt = chip.getAttribute("data-prompt");
-        window.NarmadaAssistant.handleUserQuestion(prompt);
+    document.getElementById("clearChatBtn")?.addEventListener("click", () => {
+      window.NarmadaAssistant.clearChat();
+      showToast("Started a fresh conversation with Maa Rewa.", "info");
+    });
+  }
+
+  /* ==================== INTERACTIVE RIVER & POLLUTION SHOWCASE ==================== */
+  const IMPACT_SCENARIOS = {
+    plastic: {
+      img: "assets/pollution-plastic.jpg",
+      label: "⚠️ Plastic Pollution",
+      title: "Plastic & Solid Waste Along Ghats",
+      desc: "Discarded bottles, polythene bags, and food wrappers pile up along ghats, break into toxic microplastics, and endanger fish and river turtles.",
+      category: "Plastic & Solid Waste",
+      question: "How does plastic waste harm Maa Narmada and what can citizens do?",
+      metrics: ["DO: 6.1 mg/L (Mild Drop)", "Turbidity: 8.5 NTU", "Harm: Microplastics & Wildlife Choking"]
+    },
+    sewage: {
+      img: "assets/pollution-sewage.jpg",
+      label: "⚠️ Untreated Sewage",
+      desc: "Untreated household drains dump organic waste into the river. Bacteria consume oxygen while decomposing it, causing Dissolved Oxygen to fall sharply.",
+      title: "Untreated Sewage & Drain Discharge",
+      category: "Sewage / Drain Discharge",
+      question: "What are the effects of untreated sewage on river water, DO, and BOD?",
+      metrics: ["DO: Drops to 4.2 mg/L", "BOD: Spikes to 4.8 mg/L", "Harm: Fish Stress & Waterborne Germs"]
+    },
+    industrial: {
+      img: "assets/pollution-industrial.jpg",
+      label: "⚠️ Industrial Effluent",
+      title: "Industrial Chemical Foam & Runoff",
+      desc: "Chemical and factory effluents create surface foam that blocks sunlight, shifts river pH outside 6.5–8.5, and harms downstream communities.",
+      category: "Industrial Effluent",
+      question: "How does industrial effluent and chemical foam affect river pH and aquatic life?",
+      metrics: ["pH: Shifts to 8.6+", "Turbidity: 14+ NTU", "Harm: Toxic Foam & Fish Mortality"]
+    }
+  };
+
+  function bindImpactShowcase() {
+    const range = document.getElementById("riverCompareRange");
+    const pollutedImg = document.getElementById("comparePollutedImg");
+    const divider = document.getElementById("compareDivider");
+
+    if (range && pollutedImg && divider) {
+      range.addEventListener("input", () => {
+        const pct = Number(range.value);
+        pollutedImg.style.clipPath = `inset(0 0 0 ${pct}%)`;
+        divider.style.left = `${pct}%`;
+      });
+    }
+
+    document.querySelectorAll("[data-impact]").forEach((btn) => {
+      btn.addEventListener("click", () => selectImpactScenario(btn.getAttribute("data-impact")));
+    });
+
+    document.querySelectorAll("[data-select-impact]").forEach((card) => {
+      card.addEventListener("click", () => selectImpactScenario(card.getAttribute("data-select-impact")));
+    });
+
+    document.querySelectorAll("[data-gallery-action]").forEach((card) => {
+      card.addEventListener("click", () => {
+        const action = card.getAttribute("data-gallery-action");
+        if (action === "amarkantak") {
+          const select = document.getElementById("stationSelect");
+          if (select) select.value = "amarkantak";
+          navigateTo("quality");
+        } else if (action === "map") {
+          navigateTo("map");
+        } else if (action === "assistant") {
+          navigateTo("assistant");
+          window.NarmadaAssistant.handleUserQuestion(
+            "How can devotees and citizens keep evening ghat rituals and aarti eco-friendly for Maa Narmada?"
+          );
+        }
       });
     });
+
+    selectImpactScenario("plastic");
+  }
+
+  function selectImpactScenario(key) {
+    const data = IMPACT_SCENARIOS[key];
+    if (!data) return;
+
+    document.querySelectorAll("[data-impact]").forEach((b) => {
+      b.classList.toggle("active", b.getAttribute("data-impact") === key);
+    });
+    document.querySelectorAll("[data-select-impact]").forEach((c) => {
+      c.classList.toggle("active", c.getAttribute("data-select-impact") === key);
+    });
+
+    const pollutedImg = document.getElementById("comparePollutedImg");
+    const labelEl = document.getElementById("comparePollutedLabel");
+    if (pollutedImg) pollutedImg.src = data.img;
+    if (labelEl) labelEl.textContent = data.label;
+
+    const bar = document.getElementById("impactDetailsBar");
+    if (!bar) return;
+
+    const metricsHtml = data.metrics
+      .map((m) => `<span class="impact-metric-pill">${escapeHtml(m)}</span>`)
+      .join("");
+
+    bar.innerHTML = `
+      <strong style="color:#094d4d;">${escapeHtml(data.title)}</strong>
+      <p class="muted" style="margin-top:0.25rem;">${escapeHtml(data.desc)}</p>
+      <div class="impact-metrics">${metricsHtml}</div>
+      <div class="impact-actions">
+        <button type="button" class="btn btn-sm btn-primary" id="impactReportBtn">📸 Report ${escapeHtml(data.category)}</button>
+        <button type="button" class="btn btn-sm btn-secondary" id="impactAskRewaBtn">🪷 Ask Maa Rewa</button>
+      </div>
+    `;
+
+    document.getElementById("impactReportBtn")?.addEventListener("click", () => {
+      navigateTo("report");
+      const catSelect = document.getElementById("pollutionCategory");
+      if (catSelect) catSelect.value = data.category;
+    });
+
+    document.getElementById("impactAskRewaBtn")?.addEventListener("click", () => {
+      navigateTo("assistant");
+      window.NarmadaAssistant.handleUserQuestion(data.question);
+    });
+  }
+
+  /* ==================== SEPARATE CITIZEN & ADMIN AUTH ==================== */
+  function bindAuthSystem() {
+    document.getElementById("openCitizenLoginBtn")?.addEventListener("click", () => openAuthModal("citizen"));
+    document.getElementById("openAdminLoginBtn")?.addEventListener("click", () => openAuthModal("admin"));
+    document.getElementById("switchToCitizenFromGateBtn")?.addEventListener("click", () => openAuthModal("citizen"));
+    document.getElementById("closeAuthModal")?.addEventListener("click", () => {
+      document.getElementById("authModal")?.classList.add("hidden");
+    });
+
+    document.getElementById("tabCitizenBtn")?.addEventListener("click", () => switchAuthTab("citizen"));
+    document.getElementById("tabAdminBtn")?.addEventListener("click", () => switchAuthTab("admin"));
+
+    document.getElementById("citizenLoginForm")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const name = document.getElementById("citizenNameInput")?.value.trim();
+      const email = document.getElementById("citizenEmailInput")?.value.trim() || "citizen@narmadanetra.in";
+      if (!name) {
+        alert("Please enter your name.");
+        return;
+      }
+      loginAsCitizen(name, email);
+    });
+
+    document.getElementById("demoCitizenLoginBtn")?.addEventListener("click", () => {
+      loginAsCitizen("Aarav Sharma", "aarav@student.in");
+    });
+
+    document.getElementById("adminModalLoginForm")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const id = document.getElementById("modalAdminIdInput")?.value.trim();
+      const pin = document.getElementById("modalAdminPinInput")?.value.trim();
+      attemptAdminLogin(id, pin, true);
+    });
+
+    document.getElementById("demoAdminLoginBtn")?.addEventListener("click", () => {
+      attemptAdminLogin("admin", "admin123", true);
+    });
+
+    document.getElementById("logoutBtn")?.addEventListener("click", logoutUser);
+    document.getElementById("adminLogoutBtn")?.addEventListener("click", logoutUser);
+  }
+
+  function openAuthModal(defaultTab) {
+    switchAuthTab(defaultTab || "citizen");
+    document.getElementById("authModal")?.classList.remove("hidden");
+  }
+
+  function switchAuthTab(tab) {
+    const isAdmin = tab === "admin";
+    document.getElementById("tabCitizenBtn")?.classList.toggle("active", !isAdmin);
+    document.getElementById("tabAdminBtn")?.classList.toggle("active", isAdmin);
+    document.getElementById("citizenLoginForm")?.classList.toggle("hidden", isAdmin);
+    document.getElementById("adminModalLoginForm")?.classList.toggle("hidden", !isAdmin);
+  }
+
+  function loginAsCitizen(name, email) {
+    window.NarmadaStore.setSession({ role: "citizen", name, email });
+    document.getElementById("authModal")?.classList.add("hidden");
+    syncAuthUI();
+    showToast(`Welcome, ${name}! Signed in as Citizen.`, "success");
+  }
+
+  function attemptAdminLogin(adminId, pin, redirectToAdmin) {
+    const cleanId = (adminId || "").trim().toLowerCase();
+    const cleanPin = (pin || "").trim();
+    if ((cleanId === "admin" || cleanId === "admin@narmadanetra.org") && cleanPin === "admin123") {
+      window.NarmadaStore.setSession({ role: "admin", name: "Administrator", email: "admin@narmadanetra.org" });
+      document.getElementById("authModal")?.classList.add("hidden");
+      syncAuthUI();
+      showToast("Administrator Dashboard unlocked.", "success");
+      if (redirectToAdmin) navigateTo("admin");
+    } else {
+      showToast("Invalid Admin credentials (Demo: admin / admin123).", "error");
+    }
+  }
+
+  function logoutUser() {
+    window.NarmadaStore.clearSession();
+    syncAuthUI();
+    showToast("Logged out successfully.", "info");
+  }
+
+  function syncAuthUI() {
+    const session = window.NarmadaStore.getSession();
+    adminUnlocked = session?.role === "admin";
+
+    const guestControls = document.getElementById("authGuestControls");
+    const userControls = document.getElementById("authUserControls");
+    const badge = document.getElementById("activeUserBadge");
+
+    if (session) {
+      guestControls?.classList.add("hidden");
+      userControls?.classList.remove("hidden");
+      if (badge) {
+        if (session.role === "admin") {
+          badge.textContent = "🛡️ Admin";
+          badge.classList.add("is-admin");
+        } else {
+          badge.textContent = `👤 ${session.name} (Citizen)`;
+          badge.classList.remove("is-admin");
+        }
+      }
+      const reporterInput = document.getElementById("reporterName");
+      if (reporterInput && !reporterInput.value.trim() && session.role === "citizen") {
+        reporterInput.value = session.name;
+      }
+    } else {
+      guestControls?.classList.remove("hidden");
+      userControls?.classList.add("hidden");
+    }
+
+    document.getElementById("adminLoginGate")?.classList.toggle("hidden", adminUnlocked);
+    document.getElementById("adminDashboardContent")?.classList.toggle("hidden", !adminUnlocked);
+    document.getElementById("adminLogoutBtn")?.classList.toggle("hidden", !adminUnlocked);
+
+    if (adminUnlocked) {
+      renderAdminTable();
+    }
   }
 
   /* ==================== ADMIN DASHBOARD ==================== */
   function bindAdminDashboard() {
     const loginBtn = document.getElementById("adminLoginBtn");
+    const idInput = document.getElementById("adminGateIdInput");
     const pinInput = document.getElementById("adminPinInput");
 
     loginBtn?.addEventListener("click", () => {
-      if ((pinInput?.value || "").trim() === "admin123") {
-        adminUnlocked = true;
-        document.getElementById("adminLoginGate")?.classList.add("hidden");
-        document.getElementById("adminDashboardContent")?.classList.remove("hidden");
-        renderAdminTable();
-      } else {
-        alert("Incorrect PIN. Use demo PIN: admin123");
-      }
+      attemptAdminLogin(idInput?.value || "admin", pinInput?.value, false);
     });
 
     document.getElementById("adminSearchInput")?.addEventListener("input", renderAdminTable);
@@ -596,8 +834,8 @@
           r.status === "Resolved"
             ? "badge-green"
             : r.status === "Under Review"
-            ? "badge-amber"
-            : "badge-red";
+              ? "badge-amber"
+              : "badge-red";
 
         return `
           <tr>
@@ -668,6 +906,9 @@
 
     if (!wasResolved && newStatus === "Resolved") {
       window.NarmadaStore.addScore(50);
+      showToast(`Complaint ${id} marked Resolved! +50 Citizen Awareness Points awarded.`, "success");
+    } else {
+      showToast(`Complaint ${id} updated to ${newStatus}.`, "info");
     }
 
     bindHomeStatsAndScore();
@@ -717,34 +958,8 @@
 
   /* ==================== MODALS ==================== */
   function bindModals() {
-    const aiModal = document.getElementById("aiSettingsModal");
     const cloudModal = document.getElementById("cloudConfigModal");
     const inspectModal = document.getElementById("inspectModal");
-    const keyInput = document.getElementById("geminiApiKeyInput");
-
-    document.getElementById("openAiSettingsBtn")?.addEventListener("click", () => {
-      if (keyInput) {
-        keyInput.value = window.NarmadaAssistant.getApiKey();
-      }
-      aiModal?.classList.remove("hidden");
-    });
-
-    document.getElementById("closeAiModal")?.addEventListener("click", () => aiModal?.classList.add("hidden"));
-
-    document.getElementById("saveGeminiKeyBtn")?.addEventListener("click", () => {
-      const val = (keyInput?.value || "").trim();
-      if (val) localStorage.setItem(window.NarmadaStore.STORAGE_KEYS.GEMINI_KEY, val);
-      else localStorage.removeItem(window.NarmadaStore.STORAGE_KEYS.GEMINI_KEY);
-      window.NarmadaAssistant.updateModeBadge();
-      aiModal?.classList.add("hidden");
-    });
-
-    document.getElementById("clearGeminiKeyBtn")?.addEventListener("click", () => {
-      localStorage.setItem(window.NarmadaStore.STORAGE_KEYS.GEMINI_KEY, "OFFLINE");
-      if (keyInput) keyInput.value = "";
-      window.NarmadaAssistant.updateModeBadge();
-      aiModal?.classList.add("hidden");
-    });
 
     document.getElementById("openCloudConfigBtn")?.addEventListener("click", () => {
       cloudModal?.classList.remove("hidden");
@@ -753,24 +968,66 @@
     document.getElementById("closeCloudModalBtn")?.addEventListener("click", () => cloudModal?.classList.add("hidden"));
     document.getElementById("closeInspectModal")?.addEventListener("click", () => inspectModal?.classList.add("hidden"));
 
-    [aiModal, cloudModal, inspectModal].forEach((modal) => {
-      modal?.addEventListener("click", (e) => {
-        if (e.target === modal) modal.classList.add("hidden");
+    const authModal = document.getElementById("authModal");
+      [authModal, cloudModal, inspectModal].forEach((modal) => {
+        modal?.addEventListener("click", (e) => {
+          if (e.target === modal) modal.classList.add("hidden");
+        });
       });
-    });
-  }
+    }
+
+  /* ==================== ANIMATIONS & TOASTS ==================== */
+  function initScrollAnimations() {
+        const targets = document.querySelectorAll(
+          ".gallery-card, .feature-card, .step-item, .visual-impact-card, .explain-card"
+        );
+        if (!("IntersectionObserver" in window)) return;
+
+        const observer = new IntersectionObserver(
+          (entries) => {
+            entries.forEach((entry) => {
+              if (entry.isIntersecting) {
+                entry.target.classList.add("is-visible");
+                observer.unobserve(entry.target);
+              }
+            });
+          },
+          { threshold: 0.12 }
+        );
+
+        targets.forEach((el, idx) => {
+          el.classList.add("reveal-item");
+          el.style.transitionDelay = `${(idx % 4) * 70}ms`;
+          observer.observe(el);
+        });
+      }
+
+  function showToast(message, type) {
+        const container = document.getElementById("toastContainer");
+        if (!container) return;
+        const toast = document.createElement("div");
+        toast.className = `toast toast-${type || "info"}`;
+        toast.textContent = message;
+        container.appendChild(toast);
+        setTimeout(() => {
+          toast.style.opacity = "0";
+          toast.style.transform = "translateY(8px)";
+          toast.style.transition = "all 0.25s ease";
+          setTimeout(() => toast.remove(), 260);
+        }, 3400);
+      }
 
   /* ==================== HELPERS ==================== */
   function setText(id, val) {
-    const el = document.getElementById(id);
-    if (el) el.textContent = String(val);
-  }
+        const el = document.getElementById(id);
+        if (el) el.textContent = String(val);
+      }
 
   function escapeHtml(str) {
-    return String(str || "")
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
-  }
-})();
+        return String(str || "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+}) ();
