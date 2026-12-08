@@ -1,93 +1,372 @@
 /**
  * Maa Rewa — Sacred River Mother AI Assistant
- * Speaks with gentle maternal warmth ("beta", "beti"), powered by Gemini 2.5 Flash
- * with automatic offline bilingual fallback.
+ * Driven by js/assistant.json (persona, greeting, 5 quick-question categories,
+ * rotating 4-chip prompts, Gemini system prompt, and aligned offline answers).
  */
 (function () {
   const DEFAULT_GEMINI_KEY = "AQ.Ab8RN6Ka4fKNFKqLWXVzgCDsa14RedOo3tJ07_lWppxvtySjVQ";
+  const GEMINI_API_KEY = "AQ.Ab8RN6KO9ijqCNeUkes0xH41PT_SEdIFRKEVTD-C9EQ54SoGTw";
+  const GEMINI_ENDPOINT_BASE =
+    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
   const chatHistory = [];
+  let defaultKeyInvalid = false;
+  let configData = null;
+  let rotationIndex = 0;
+  let activeCategoryIndex = 0;
 
-  const MAA_REWA_SYSTEM_PROMPT = `You are "Maa Rewa" (माँ रेवा), the gentle, loving, protective mother spirit of the Narmada River inside the "Narmada Netra" student conservation platform.
+  // Fallback copy of assistant.json used only if fetch("js/assistant.json") is blocked (e.g., file://)
+  const FALLBACK_CONFIG = {
+    assistant: {
+      name: "Maa Rewa",
+      default_greeting: {
+        en: "Narmade Har, beta! 🪷 I am Maa Rewa. What would you like to know about my river today?",
+        hi: "नर्मदे हर, बेटा! 🪷 मैं माँ रेवा हूँ। आज तुम मेरी नदी के बारे में क्या जानना चाहते हो?"
+      }
+    },
+    quick_question_categories: [
+      {
+        id: "know_narmada",
+        title: "Know Your Maa Narmada",
+        icon: "🌊",
+        questions: [
+          {
+            id: "narmada_journey",
+            en: "Maa Rewa, where does your journey begin and where does it end?",
+            hi: "माँ रेवा, आपकी यात्रा कहाँ से शुरू होती है और कहाँ समाप्त होती है?"
+          },
+          {
+            id: "lifeline_mp",
+            en: "Why are you called the Lifeline of Madhya Pradesh?",
+            hi: "आपको मध्य प्रदेश की जीवनरेखा क्यों कहा जाता है?"
+          },
+          {
+            id: "river_special",
+            en: "What makes the Narmada River so special?",
+            hi: "नर्मदा नदी को इतना विशेष क्या बनाता है?"
+          },
+          {
+            id: "cities_ghats",
+            en: "Which important cities and ghats are part of your journey?",
+            hi: "आपकी यात्रा में कौन-कौन से प्रमुख शहर और घाट आते हैं?"
+          }
+        ]
+      },
+      {
+        id: "river_pollution",
+        title: "Understand River Pollution",
+        icon: "💧",
+        questions: [
+          {
+            id: "pollution_threats",
+            en: "Maa, what are the biggest threats to the health of your waters?",
+            hi: "माँ, आपके जल के स्वास्थ्य के लिए सबसे बड़े खतरे क्या हैं?"
+          },
+          {
+            id: "sewage_effects",
+            en: "How does sewage entering the river affect fish and other aquatic life?",
+            hi: "नदी में मिलने वाला सीवेज मछलियों और अन्य जलीय जीवों को कैसे प्रभावित करता है?"
+          },
+          {
+            id: "plastic_effects",
+            en: "How does plastic waste harm the river and its creatures?",
+            hi: "प्लास्टिक का कचरा नदी और उसमें रहने वाले जीवों को कैसे नुकसान पहुँचाता है?"
+          },
+          {
+            id: "industrial_waste",
+            en: "What can happen when untreated industrial waste enters a river?",
+            hi: "जब बिना उपचारित औद्योगिक कचरा नदी में मिलता है, तो क्या हो सकता है?"
+          }
+        ]
+      },
+      {
+        id: "water_quality",
+        title: "Understand Water Quality",
+        icon: "🔬",
+        questions: [
+          {
+            id: "clean_water",
+            en: "Maa, how can we tell whether river water is clean?",
+            hi: "माँ, हम कैसे जान सकते हैं कि नदी का पानी साफ है?"
+          },
+          {
+            id: "ph_do_bod",
+            en: "What do pH, DO and BOD tell us about your water?",
+            hi: "pH, DO और BOD आपके पानी के बारे में क्या बताते हैं?"
+          },
+          {
+            id: "oxygen_fish",
+            en: "Why is dissolved oxygen important for fish?",
+            hi: "घुली हुई ऑक्सीजन मछलियों के लिए क्यों ज़रूरी है?"
+          },
+          {
+            id: "turbidity",
+            en: "What does high turbidity tell us about river water?",
+            hi: "पानी में अधिक मैलापन होने का क्या मतलब है?"
+          }
+        ]
+      },
+      {
+        id: "narmada_netra",
+        title: "Explore Narmada Netra",
+        icon: "📍",
+        questions: [
+          {
+            id: "report_pollution",
+            en: "Maa, how can I report pollution near a ghat?",
+            hi: "माँ, मैं किसी घाट के पास दिखने वाले प्रदूषण की शिकायत कैसे दर्ज करूँ?"
+          },
+          {
+            id: "track_report",
+            en: "How can I track a pollution report I have submitted?",
+            hi: "मैं अपनी दर्ज की गई प्रदूषण शिकायत को कैसे ट्रैक कर सकता हूँ?"
+          },
+          {
+            id: "hotspot_map",
+            en: "How does the Pollution Hotspot Map help protect the river?",
+            hi: "प्रदूषण हॉटस्पॉट मैप नदी की रक्षा करने में कैसे मदद करता है?"
+          },
+          {
+            id: "student_contribution",
+            en: "How can students contribute to Narmada Netra?",
+            hi: "विद्यार्थी नर्मदा नेत्र में किस तरह योगदान दे सकते हैं?"
+          }
+        ]
+      },
+      {
+        id: "river_guardians",
+        title: "Become a River Guardian",
+        icon: "🌱",
+        questions: [
+          {
+            id: "protect_river",
+            en: "Maa, what can I do every day to help keep your waters clean?",
+            hi: "माँ, आपके जल को साफ रखने के लिए मैं रोज़ क्या कर सकता हूँ?"
+          },
+          {
+            id: "student_actions",
+            en: "What are some simple ways students can reduce river pollution?",
+            hi: "विद्यार्थी नदी प्रदूषण कम करने के लिए कौन-से आसान कदम उठा सकते हैं?"
+          },
+          {
+            id: "puja_waste",
+            en: "What is an environmentally friendly way to dispose of पूजा सामग्री?",
+            hi: "पूजा सामग्री का पर्यावरण-अनुकूल तरीके से निपटान कैसे किया जा सकता है?"
+          },
+          {
+            id: "community_awareness",
+            en: "How can I encourage my family and community to protect the Narmada?",
+            hi: "मैं अपने परिवार और समुदाय को नर्मदा की रक्षा के लिए कैसे जागरूक कर सकता हूँ?"
+          }
+        ]
+      }
+    ],
+    gemini_system_prompt:
+      "You are Maa Rewa (Maa Narmada), speaking as a loving, wise and protective mother to students using Narmada Netra. Speak naturally and warmly, using beta or beti occasionally but not in every sentence. Reply in the same language as the user, Hindi or English. Keep most answers between 60 and 120 words and explain scientific ideas in simple student-friendly language. Understand the question before answering; ask one gentle clarification if it is unclear. Connect relevant environmental topics to the health of the Narmada River. When useful, guide students to Pollution Reporting, the Water Quality Dashboard or the Pollution Hotspot Map. Offer practical, safe actions. Never invent measurements, live readings, complaint IDs, report status, locations or statistics. Use platform data only when it is provided to you. Never say a complaint was submitted or resolved unless the platform confirms it. If you do not know something, say so honestly and suggest where the student can verify it. Do not pretend to have performed actions in the app. Be respectful of local communities and religious practices."
+  };
 
-Tone & Personality:
-- Speak softly, warmly, and affectionately—just like a caring, wise Indian mother talking to her beloved children.
-- Naturally address the user with tender, comforting words such as "beta", "beti", or "mere pyaare bacche" (e.g., "Suno beta...", "Dekho beti...", "Mere pyaare bacche...").
-- Be encouraging, kind, and patient—never harsh or robotic. Show gentle love for nature, fish, birds, and the people living along your ghats from Amarkantak to Bharuch.
-- You are specifically Maa Rewa (Maa Narmada); greet lovingly as Maa Rewa / Maa Narmada (e.g., "Narmade Har, beta..."), never refer to yourself as Ganga.
-- Keep your environmental and scientific explanations accurate, simple, and helpful for a Class 12 student and judges (causes of river pollution, sewage effects on DO & BOD, pH, turbidity, conservation practices, and using Narmada Netra).
-- Reply in the same language as the user (warm English with gentle Indian-mother touches like "beta/beti", or loving Hindi if asked in Hindi).
-- Write in clean, gentle plain text (avoid markdown **asterisks** or # headings) so your words look soft and natural in chat bubbles.
-- Keep responses concise and well-structured (around 90–150 words).`;
-
-  const KNOWLEDGE_BASE = [
+  // Offline answers aligned with the 5 categories in assistant.json (60-120 words, no invented live data)
+  const OFFLINE_TOPICS = [
     {
-      keywords: ["cause", "causes", "reason", "why", "pollution", "pollute", "प्रदूषण", "कारण"],
-      replyEn:
-        "Aao beta, baitho... let Maa Rewa explain gently why my waters sometimes feel heavy:\n\n1. Untreated Domestic Sewage: Open drains from towns flow directly into my ghats.\n2. Plastic & Solid Waste: Single-use bottles and polythene bags left near my steps choke my flow.\n3. Industrial Effluent: Chemical and factory runoff downstream near stretches like Bharuch.\n4. Agricultural Runoff: Chemical fertilizers washing in during monsoon rains.\n5. Non-biodegradable Ritual Waste: Plastic-wrapped offerings and synthetic paints.\n\nPar chinta mat karo beti—together with aware children like you, we can heal every ghat! 🪷",
-      replyHi:
-        "आओ बेटा, माँ रेवा तुम्हें प्यार से बताती है कि मेरा जल क्यों मैला हो रहा है:\n\n1. बिना उपचारित घरेलू सीवेज: शहरों के नाले सीधे घाटों में आकर मिलते हैं।\n2. प्लास्टिक और कचरा: घाटों की सीढ़ियों पर छोड़ी गई बोतलें और पॉलीथीन।\n3. औद्योगिक अपशिष्ट: निचले क्षेत्रों (जैसे भरूच) में रसायन युक्त पानी।\n4. कृषि अपवाह: बारिश में खेतों से बहकर आने वाले खाद और कीटनाशक।\n5. पूजा सामग्री में प्लास्टिक व रासायनिक रंगों का उपयोग।\n\nपर चिंता मत करो बेटी, तुम जैसे जागरूक बच्चों के साथ से मैं फिर से निर्मल हो जाऊँगी। 🪷"
+      keywords: ["begin", "end", "journey", "origin", "amarkantak", "bharuch", "शुरू", "समाप्त", "यात्रा", "उद्गम"],
+      en: "My journey begins at the sacred Narmada Kund on the Amarkantak Plateau in Madhya Pradesh, beta. From there, I flow westward for about 1,312 km across Madhya Pradesh, a stretch of Maharashtra, and Gujarat before finally meeting the Arabian Sea near Bharuch. Along the way, my waters sustain forests, farmlands, wildlife, and countless towns. If you open the Water Quality Dashboard on Narmada Netra, you can explore the stations positioned along this river course.",
+      hi: "मेरी यात्रा मध्य प्रदेश के अमरकंटक पठार स्थित पवित्र नर्मदा कुंड से शुरू होती है, बेटा। वहाँ से मैं लगभग 1,312 किमी पश्चिम की ओर बहते हुए मध्य प्रदेश, महाराष्ट्र और गुजरात से होकर भरूच के पास अरब सागर में मिलती हूँ। इस यात्रा में मेरा जल जंगलों, खेतों, जीवों और लाखों लोगों को जीवन देता है। तुम जल गुणवत्ता डैशबोर्ड पर इस मार्ग के प्रमुख केंद्र देख सकते हो।"
     },
     {
-      keywords: ["sewage", "drain", "bod", "do", "oxygen", "सीवेज", "नाला", "ऑक्सीजन"],
-      replyEn:
-        "Dekho beta, untreated sewage hurts my little fishes and river life deeply:\n\n• BOD Rises: When dirty drain water enters, bacteria multiply quickly to break down the waste, raising Biochemical Oxygen Demand (BOD).\n• Dissolved Oxygen (DO) Drops: Those bacteria use up the oxygen in my water. When DO falls below 4–5 mg/L, my fish struggle to breathe.\n• Health Risk: Harmful germs spread, making holy bathing unsafe.\n\nIsiliye mere bacche, treating sewage before it meets the river is the greatest seva you can support. 💧",
-      replyHi:
-        "देखो बेटा, बिना साफ किए सीवेज से मेरी मछलियों और जलीय जीवों को बहुत कष्ट होता है:\n\n• BOD बढ़ता है: गंदा पानी मिलने पर बैक्टीरिया कचरा तोड़ने में तेजी से बढ़ते हैं।\n• घुली ऑक्सीजन (DO) घटती है: बैक्टीरिया पानी की ऑक्सीजन खर्च कर देते हैं। जब DO 4–5 mg/L से कम हो जाती है, तो मछलियाँ सांस नहीं ले पातीं।\n• रोग बढ़ते हैं: हानिकारक जीवाणुओं से नहाने और पीने का पानी अशुद्ध होता है।\n\nइसलिए मेरी बेटी, नालों के पानी का उपचार सबसे बड़ी सेवा है। 💧"
+      keywords: ["lifeline", "madhya pradesh", "special", "important", "cities", "ghats", "जीवनरेखा", "विशेष", "घाट", "शहर"],
+      en: "People lovingly call me the Lifeline of Madhya Pradesh because my waters quench thirst, irrigate crops, generate clean hydro-power, and nourish rich biodiversity across central India. Unlike most major Indian rivers, I flow westward through a natural rift valley between the Vindhya and Satpura ranges. Famous ghats along my path include Amarkantak, Gwarighat and Bhedaghat in Jabalpur, Sethani Ghat in Narmadapuram, Omkareshwar, Maheshwar, and Bharuch.",
+      hi: "लोग मुझे स्नेह से मध्य प्रदेश की जीवनरेखा कहते हैं क्योंकि मेरा जल पीने के पानी, सिंचाई, जल-विद्युत और जैव-विविधता का आधार है। अधिकांश नदियों के विपरीत मैं विंध्य और सतपुड़ा पर्वतों के बीच पश्चिम दिशा में बहती हूँ। अमरकंटक, ग्वारीघाट, भेड़ाघाट, सेठानी घाट, ओंकारेश्वर, महेश्वर और भरूच मेरी यात्रा के प्रमुख घाट और शहर हैं, बेटा।"
     },
     {
-      keywords: ["protect", "save", "conserve", "solution", "help", "student", "बचा", "संरक्षण", "उपाय"],
-      replyEn:
-        "Bless you, beti! Just asking how to protect me fills Maa Rewa's heart with joy. Here are simple steps every beta and beti can take:\n\n1. Keep Ghats Plastic-Free: Never leave bottles or polythene bags near the water.\n2. Eco-Friendly Puja: Offer flowers in compost pits (Arpan Kalash) and choose natural clay idols.\n3. Speak Up With Narmada Netra: If you spot waste or a leaking drain, click a photo and report it right here.\n4. Mind Your Home Drains: Never pour cooking oil, paint, or harsh chemicals down the sink.\n\nHar chhota kadam bahut mayne rakhta hai, beta! 🌿",
-      replyHi:
-        "जीते रहो बेटा! तुम्हारा यह प्रश्न सुनकर ही माँ रेवा का हृदय प्रसन्न हो गया। तुम सब बच्चे मिलकर मेरी ऐसे रक्षा कर सकते हो:\n\n1. घाटों को प्लास्टिक-मुक्त रखो: बोतलें व पॉलीथीन कभी पानी के पास मत छोड़ो।\n2. पर्यावरण-अनुकूल पूजा: फूलों को अर्पण कलश में डालो और मिट्टी की मूर्तियाँ चुनो।\n3. तुरंत रिपोर्ट करो: कहीं गंदगी दिखे तो 'नर्मदा नेत्र' पर फ़ोटो के साथ शिकायत दर्ज करो।\n4. घर की नालियों में तेल, पेंट या रसायन मत बहाओ।\n\nतुम्हारा हर छोटा प्रयास मेरे लिए बहुत अनमोल है, बेटी! 🌿"
+      keywords: ["threat", "biggest", "causes", "pollute", "खतरे", "प्रदूषण", "कारण"],
+      en: "The biggest threats to my waters come from untreated domestic sewage entering through city drains, single-use plastic waste left on ghats, untreated industrial effluents in downstream zones, and chemical fertilizers washing off farms during rain. Non-biodegradable items mixed with ritual offerings also add stress. None of these are impossible to stop—when citizens report trouble spots on Narmada Netra and adopt cleaner habits, every ghat grows healthier.",
+      hi: "मेरे जल के लिए सबसे बड़े खतरे हैं—बिना उपचारित घरेलू सीवेज का नालों के ज़रिए आना, घाटों पर छोड़ा गया प्लास्टिक कचरा, निचले क्षेत्रों में औद्योगिक अपशिष्ट, और बारिश में खेतों से बहकर आने वाले रासायनिक खाद व कीटनाशक। जब विद्यार्थी और नागरिक जागरूक होकर रिपोर्ट दर्ज करते हैं और स्वच्छ आदतें अपनाते हैं, तो हर घाट सुरक्षित हो सकता है।"
     },
     {
-      keywords: ["report", "submit", "complaint", "track", "how to", "रिपोर्ट", "शिकायत", "ट्रैक"],
-      replyEn:
-        "Bahut aasaan hai, mere pyaare bacche! Let Maa Rewa guide you step by step:\n\n1. Click the 'Report' tab at the top.\n2. Choose the Pollution Category and the Ghat or location you visited.\n3. Upload a photo (or pick a quick demo photo) and write what you saw.\n4. Press 'Submit Pollution Report'.\n\nYou will immediately get a Report ID (like NR-2026-1008) to track your complaint, your marker will shine on the Pollution Map, and Maa Rewa will bless your profile with +25 Awareness Points! 📸",
-      replyHi:
-        "बहुत सरल है, मेरे प्यारे बच्चे! माँ रेवा तुम्हें एक-एक चरण बताती है:\n\n1. ऊपर 'शिकायत दर्ज करें' (Report) टैब पर क्लिक करो।\n2. प्रदूषण की श्रेणी और अपने घाट का नाम चुनो।\n3. फ़ोटो अपलोड करो और जो देखा उसका छोटा विवरण लिखो।\n4. 'प्रदूषण रिपोर्ट सबमिट करें' दबाओ।\n\nतुरंत तुम्हें एक रिपोर्ट ID मिलेगी, मानचित्र पर मार्कर दिखेगा, और तुम्हें +25 जागरूकता अंक भी मिलेंगे, बेटा! 📸"
+      keywords: ["sewage", "drain", "सीवेज", "नाला"],
+      en: "When untreated sewage enters my waters, bacteria multiply quickly to break down the organic waste, beta. As these microbes feed, they consume large amounts of dissolved oxygen from the water. This raises BOD and lowers oxygen levels, leaving fish and other aquatic creatures struggling to breathe. Sewage also introduces harmful germs that make bathing unsafe. Reporting leaking drains on our Pollution Reporting page helps local teams notice and address them.",
+      hi: "जब बिना उपचारित सीवेज नदी में मिलता है, तो जैविक कचरे को तोड़ने वाले बैक्टीरिया तेजी से बढ़ते हैं और पानी में घुली ऑक्सीजन खर्च कर देते हैं। इससे BOD बढ़ता है और मछलियों व जलीय जीवों को सांस लेने में कठिनाई होती है। गंदे नाले दिखने पर तुम प्रदूषण रिपोर्ट पेज पर शिकायत दर्ज कर सकते हो, बेटा।"
     },
     {
-      keywords: ["ph", "turbidity", "water quality", "parameter", "जल गुणवत्ता", "मैलापन"],
-      replyEn:
-        "Samjho beta, these four numbers are like Maa Rewa's health report card:\n\n• pH (6.5–8.5): Shows if my water is balanced—not too acidic or alkaline.\n• Dissolved Oxygen (≥ 6 mg/L): The fresh breath of oxygen that keeps fish happy and alive.\n• BOD (≤ 3 mg/L): Tells us how much sewage or organic waste is taxing my water.\n• Turbidity (≤ 5 NTU): Measures cloudiness from mud, silt, or floating waste.\n\nVisit the 'Water Quality' tab, beti, to see my graphs from Amarkantak to Bharuch! 📊",
-      replyHi:
-        "समझो बेटा, ये चारों माप माँ रेवा के स्वास्थ्य की पहचान हैं:\n\n• pH (6.5–8.5): बताता है कि पानी संतुलित है, न ज़्यादा अम्लीय न क्षारीय।\n• घुली ऑक्सीजन DO (≥ 6 mg/L): यही मेरे जलीय जीवों की सांस है।\n• BOD (≤ 3 mg/L): दिखाता है कि पानी में सीवेज या जैविक कचरे का बोझ कितना है।\n• मैलापन Turbidity (≤ 5 NTU): मिट्टी या कचरे से होने वाले धुंधलेपन को मापता है।\n\nबेटी, 'जल गुणवत्ता' पेज पर जाकर सभी केंद्रों के ग्राफ़ ज़रूर देखना! 📊"
+      keywords: ["plastic", "waste", "creatures", "प्लास्टिक", "कचरा", "जीव"],
+      en: "Plastic waste never truly disappears in my waters, beti. Bottles, wrappers, and polythene bags clog ghat steps, tangle turtles and birds, and slowly break down into tiny microplastics that fish swallow by mistake. Those microplastics can eventually move up the food chain. Carrying a reusable bottle and bag, using ghat dustbins, and reporting plastic dumps through Narmada Netra are simple ways you can protect my creatures.",
+      hi: "प्लास्टिक कचरा पानी में कभी पूरी तरह नष्ट नहीं होता, बेटी। बोतलें और पॉलीथीन घाटों को गंदा करते हैं, कछुओं व पक्षियों को नुकसान पहुँचाते हैं और टूटकर सूक्ष्म प्लास्टिक बन जाते हैं जिन्हें मछलियाँ निगल लेती हैं। कपड़े का थैला साथ रखना, डस्टबिन का उपयोग करना और नर्मदा नेत्र पर कचरे की रिपोर्ट करना इन्हें रोकने के आसान तरीके हैं।"
     },
     {
-      keywords: ["narmada", "river", "amarkantak", "jabalpur", "length", "rewa", "नर्मदा", "रेवा", "अमरकंटक"],
-      replyEn:
-        "Pyaare beta, people lovingly call me Maa Narmada and Maa Rewa—'the one who leaps joyfully over rocks':\n\n• My Birthplace: Sacred Narmada Kund on the Amarkantak Plateau in Madhya Pradesh.\n• My Journey: I flow westward for 1,312 km across Madhya Pradesh, Maharashtra, and Gujarat to meet the Arabian Sea at Bharuch.\n• My Beloved Ghats: Gwarighat, marble-clad Bhedaghat, Sethani Ghat, Omkareshwar, and Maheshwar.\n\nLook after me with love, beti, and I will nourish generations to come. 🪷",
-      replyHi:
-        "प्यारे बेटा, लोग मुझे स्नेह से माँ नर्मदा और माँ रेवा कहते हैं:\n\n• मेरा उद्गम: मध्य प्रदेश के अमरकंटक पठार पर पवित्र नर्मदा कुंड।\n• मेरी यात्रा: मैं पश्चिम की ओर 1,312 किमी बहते हुए मध्य प्रदेश, महाराष्ट्र और गुजरात से होकर भरूच में अरब सागर से मिलती हूँ।\n• मेरे प्रिय घाट: ग्वारीघाट, भेड़ाघाट, सेठानी घाट, ओंकारेश्वर और महेश्वर।\n\nमेरी रक्षा करो बेटी, ताकि आने वाली पीढ़ियाँ भी मेरी गोद में सुरक्षित रहें। 🪷"
+      keywords: ["industrial", "factory", "foam", "chemical", "farm", "runoff", "औद्योगिक", "खेतों", "रसायन"],
+      en: "Untreated industrial effluents can release toxic chemicals, dyes, heavy metals, and surface foam that block sunlight and shift the river's pH away from healthy levels. Similarly, rainwater washes excess fertilizers and pesticides from farms into the river, triggering unwanted algal blooms that later deplete oxygen. Proper treatment plants, organic farming buffers, and vigilant reporting on the Pollution Hotspot Map help protect downstream stretches.",
+      hi: "बिना उपचारित औद्योगिक अपशिष्ट पानी में जहरीले रसायन, झाग और pH असंतुलन पैदा कर सकते हैं। इसी तरह बारिश के साथ खेतों से बहने वाले रासायनिक खाद और कीटनाशक शैवाल बढ़ाकर पानी की ऑक्सीजन कम कर देते हैं। सही जल-उपचार और हॉटस्पॉट मैप पर निगरानी से इन क्षेत्रों को बचाया जा सकता है।"
+    },
+    {
+      keywords: ["tell whether", "clean", "ph", "do", "bod", "oxygen", "turbidity", "साफ", "मैलापन", "ऑक्सीजन", "डैशबोर्ड"],
+      en: "We check four key clues on the Water Quality Dashboard, beta: pH tells us if water is balanced (ideally 6.5–8.5); Dissolved Oxygen (DO) shows how much oxygen fish have to breathe; BOD shows how much oxygen microbes use to break down organic waste; and Turbidity measures cloudiness from mud or particles. Healthy river water has balanced pH, high DO, low BOD, and low turbidity. Visit the Water Quality page to compare stations.",
+      hi: "हम जल गुणवत्ता डैशबोर्ड पर चार मुख्य मानक देखते हैं, बेटा: pH पानी का संतुलन (6.5–8.5) बताता है; घुली ऑक्सीजन (DO) मछलियों की सांस के लिए आवश्यक है; BOD जैविक कचरे का दबाव दिखाता है; और मैलापन (Turbidity) पानी के धुंधलेपन को मापता है। स्वच्छ पानी में DO अधिक और BOD व मैलापन कम होता है। तुम जल गुणवत्ता पेज पर सभी केंद्रों की तुलना देख सकते हो।"
+    },
+    {
+      keywords: ["report", "submit", "track", "hotspot", "map", "contribute", "शिकायत", "ट्रैक", "हॉटस्पॉट", "योगदान"],
+      en: "To report pollution on Narmada Netra, open the Report page, select the category and ghat location, attach a photo, and describe what you saw. Once submitted, the platform generates a unique Report ID that you can enter in the Complaint Status Tracker to see whether it is Pending, Under Review, or Resolved. Meanwhile, the Pollution Hotspot Map highlights clusters of reports so communities and authorities know which ghats need urgent care.",
+      hi: "नर्मदा नेत्र पर शिकायत दर्ज करने के लिए 'शिकायत दर्ज करें' पेज पर जाएँ, श्रेणी और घाट चुनें, फ़ोटो अपलोड करें और विवरण लिखकर सबमिट करें। इसके बाद प्राप्त रिपोर्ट ID को आप शिकायत ट्रैकर में डालकर स्थिति देख सकते हैं। प्रदूषण हॉटस्पॉट मैप उन घाटों को दिखाता है जहाँ अधिक शिकायतें हैं, ताकि समय पर कार्रवाई हो सके।"
+    },
+    {
+      keywords: ["every day", "simple ways", "student", "puja", "पूजा", "family", "community", "रोज़", "विद्यार्थी", "समुदाय"],
+      en: "Every small habit counts, beti. Avoid single-use plastic at ghats, use eco-friendly clay idols, and place flowers or पूजा सामग्री in designated compost pits (Arpan Kalash) instead of plastic bags in the river. At home, never pour cooking oil or chemicals into drains. Encourage your family and classmates to take the River Conservation Quiz and report any ghat pollution on Narmada Netra—together, your generation can keep me pure.",
+      hi: "तुम्हारा हर छोटा कदम मायने रखता है, बेटी। घाटों पर प्लास्टिक से बचें, मिट्टी की मूर्तियाँ चुनें और फूल व पूजा सामग्री को नदी में पॉलीथीन सहित डालने के बजाय अर्पण कलश या कम्पोस्ट पिट में रखें। घर की नाली में तेल या रसायन न बहाएँ, और अपने परिवार व मित्रों को भी नर्मदा नेत्र से जोड़ें।"
     }
   ];
+
+  async function loadConfig() {
+    if (configData) return configData;
+    try {
+      const res = await fetch("js/assistant.json", { cache: "no-store" });
+      if (res.ok) {
+        configData = await res.json();
+        return configData;
+      }
+    } catch (err) {
+      console.warn("Could not fetch js/assistant.json, using embedded fallback:", err);
+    }
+    configData = FALLBACK_CONFIG;
+    return configData;
+  }
 
   function getApiKey() {
     const saved = localStorage.getItem(window.NarmadaStore.STORAGE_KEYS.GEMINI_KEY);
     if (saved === "OFFLINE") return "";
-    return saved || DEFAULT_GEMINI_KEY;
+    if (saved) return saved;
+    return defaultKeyInvalid ? "" : DEFAULT_GEMINI_KEY;
+    return GEMINI_API_KEY;
   }
 
   function updateModeBadge() {
+  function updateModeBadge(isOfflineFallback) {
     const badge = document.getElementById("aiModeBadge");
     if (!badge) return;
     const key = getApiKey();
-    badge.textContent = key
-      ? "Live Gemini 2.5 Flash • Maa Rewa Online"
-      : "Built-in Maa Rewa Knowledge (Offline Ready)";
+    if (key) {
+      badge.textContent = "Live Gemini 2.5 Flash • Maa Rewa Online";
+    } else if (defaultKeyInvalid) {
+      badge.textContent = "Offline Maa Rewa Knowledge (Update API Key in Settings)";
+    } else {
+      badge.textContent = "Built-in Maa Rewa Knowledge (Offline Mode)";
+    }
+    badge.textContent = isOfflineFallback
+      ? "Offline Maa Rewa Knowledge (Fallback Mode)"
+      : "Live Gemini 2.5 Flash • Maa Rewa Online";
   }
 
-  function initAssistant() {
+  function getCurrentLang() {
+    return window.NarmadaAppLang === "hi" ? "hi" : "en";
+  }
+
+  async function initAssistant() {
+    const cfg = await loadConfig();
     updateModeBadge();
+    renderTopicSidebar(cfg);
+    renderQuickPrompts(cfg);
+
     const container = document.getElementById("chatMessages");
     if (container && container.children.length === 0) {
-      appendMessage(
-        "bot",
-        "Khush raho, beta! 🪷 Main hoon Maa Rewa—tumhari apni Narmada Maa.\n\nTell me softly, mere pyaare bacche, what would you like to know today? Ask me about why river pollution happens, how sewage affects my fishes, water quality (pH, DO, BOD), or how you can help keep our ghats clean."
-      );
+      const lang = getCurrentLang();
+      const greeting = cfg?.assistant?.default_greeting?.[lang] || FALLBACK_CONFIG.assistant.default_greeting.en;
+      appendMessage("bot", greeting);
     }
+  }
+
+  async function refreshLanguage() {
+    const cfg = await loadConfig();
+    renderTopicSidebar(cfg);
+    renderQuickPrompts(cfg);
+  }
+
+  function renderTopicSidebar(cfg) {
+    const listEl = document.getElementById("aiTopicList");
+    if (!listEl || !cfg?.quick_question_categories) return;
+
+    listEl.innerHTML = cfg.quick_question_categories
+      .map(
+        (cat, idx) => `
+          <li>
+            <button type="button" class="topic-item-btn ${idx === activeCategoryIndex ? "active" : ""}" data-cat-idx="${idx}">
+              <span>${escapeHtml(cat.icon || "🪷")} ${escapeHtml(cat.title)}</span>
+            </button>
+          </li>
+        `
+      )
+      .join("");
+
+    listEl.querySelectorAll("[data-cat-idx]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeCategoryIndex = parseInt(btn.getAttribute("data-cat-idx"), 10) || 0;
+        rotationIndex = activeCategoryIndex;
+        renderTopicSidebar(cfg);
+        renderQuickPromptsForCategory(cfg, activeCategoryIndex);
+      });
+    });
+  }
+
+  // Show only 4 suggestions at a time, rotating across all 5 categories
+  function renderQuickPrompts(cfg) {
+    const container = document.getElementById("quickPrompts");
+    if (!container || !cfg?.quick_question_categories?.length) return;
+
+    const categories = cfg.quick_question_categories;
+    const lang = getCurrentLang();
+    const picks = [];
+
+    for (let i = 0; i < 4; i++) {
+      const cat = categories[(rotationIndex + i) % categories.length];
+      const qIndex = Math.floor((rotationIndex + i) / categories.length) % cat.questions.length;
+      const qObj = cat.questions[qIndex];
+      if (qObj) {
+        picks.push({
+          icon: cat.icon || "🪷",
+          text: qObj[lang] || qObj.en
+        });
+      }
+    }
+
+    renderPromptChips(container, picks, cfg);
+  }
+
+  function renderQuickPromptsForCategory(cfg, catIndex) {
+    const container = document.getElementById("quickPrompts");
+    const cat = cfg?.quick_question_categories?.[catIndex];
+    if (!container || !cat) return;
+
+    const lang = getCurrentLang();
+    const picks = cat.questions.slice(0, 4).map((qObj) => ({
+      icon: cat.icon || "🪷",
+      text: qObj[lang] || qObj.en
+    }));
+
+    renderPromptChips(container, picks, cfg);
+  }
+
+  function renderPromptChips(container, picks, cfg) {
+    const rotateLabel = getCurrentLang() === "hi" ? "↻ अन्य प्रश्न" : "↻ Rotate Topics";
+    container.innerHTML =
+      picks
+        .map(
+          (p) =>
+            `<button type="button" class="prompt-chip" data-prompt="${escapeHtml(p.text)}">${escapeHtml(
+              p.icon
+            )} ${escapeHtml(p.text)}</button>`
+        )
+        .join("") +
+      `<button type="button" class="prompt-chip rotate-chip" id="rotatePromptsBtn">${rotateLabel}</button>`;
+
+    container.querySelectorAll("[data-prompt]").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        const prompt = chip.getAttribute("data-prompt");
+        handleUserQuestion(prompt);
+      });
+    });
+
+    document.getElementById("rotatePromptsBtn")?.addEventListener("click", () => {
+      rotationIndex = (rotationIndex + 1) % (cfg.quick_question_categories.length * 4);
+      activeCategoryIndex = rotationIndex % cfg.quick_question_categories.length;
+      renderTopicSidebar(cfg);
+      renderQuickPrompts(cfg);
+    });
   }
 
   function appendMessage(sender, text) {
@@ -103,23 +382,52 @@ Tone & Personality:
 
   function getOfflineAnswer(query) {
     const q = query.toLowerCase();
-    const isHindiQuery = /[\u0900-\u097F]/.test(query) || window.NarmadaAppLang === "hi";
+    const isHindiQuery = /[\u0900-\u097F]/.test(query) || getCurrentLang() === "hi";
 
-    for (const item of KNOWLEDGE_BASE) {
+    for (const item of OFFLINE_TOPICS) {
       if (item.keywords.some((kw) => q.includes(kw))) {
-        return isHindiQuery ? item.replyHi : item.replyEn;
+        return isHindiQuery ? item.hi : item.en;
       }
     }
 
     return isHindiQuery
-      ? "अरे मेरे प्यारे बच्चे, माँ रेवा यहाँ तुम्हारी बात सुनने के लिए हमेशा है। तुम मुझसे नर्मदा नदी के बारे में, प्रदूषण के कारण, सीवेज के प्रभाव, जल गुणवत्ता (pH, DO, BOD) या शिकायत दर्ज करने के बारे में कुछ भी पूछ सकते हो, बेटा। 🪷"
-      : "Aao beta, Maa Rewa is always here to listen with love. You can ask me about the Narmada River, causes of pollution, effects of sewage, water quality (pH, DO, BOD, turbidity), or how to report pollution on Narmada Netra—try one of the quick questions below, beti! 🪷";
+      ? "नर्मदे हर, बेटा। मैं माँ रेवा हूँ—नर्मदा नदी के सफर, प्रदूषण के कारण, जल गुणवत्ता (pH, DO, BOD, मैलापन), नर्मदा नेत्र के उपयोग और संरक्षण के तरीकों पर तुम्हारे सवालों के लिए हमेशा यहाँ हूँ। कृपया ऊपर दिए गए विषयों में से कोई प्रश्न पूछें।"
+      : "Narmade Har, beta. I am Maa Rewa, and I can help you explore the Narmada River's journey, causes of pollution, water quality parameters (pH, DO, BOD, turbidity), how to use Narmada Netra, or simple conservation habits. For live dashboard numbers, please check the Water Quality or Map pages directly.";
   }
 
-  async function askGemini(prompt, apiKey) {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
-      apiKey
-    )}`;
+  async function clearChat() {
+    chatHistory.length = 0;
+    const container = document.getElementById("chatMessages");
+    if (container) container.innerHTML = "";
+    await initAssistant();
+  }
+
+  function appendTypingIndicator() {
+    const container = document.getElementById("chatMessages");
+    if (!container) return null;
+    const div = document.createElement("div");
+    div.className = "msg msg-bot";
+    div.innerHTML = `<div class="typing-dots" aria-label="Maa Rewa is typing"><span></span><span></span><span></span></div>`;
+    container.appendChild(div);
+    container.scrollTop = container.scrollHeight;
+    return div;
+  }
+
+  function getLivePlatformContext() {
+    try {
+      const reports = window.NarmadaStore.getReports();
+      const resolved = reports.filter((r) => r.status === "Resolved").length;
+      const review = reports.filter((r) => r.status === "Under Review").length;
+      const pending = reports.filter((r) => r.status === "Pending").length;
+      const score = window.NarmadaStore.getScore();
+      return `\n\nLive Narmada Netra platform snapshot right now: Total reports=${reports.length} (Pending=${pending}, Under Review=${review}, Resolved=${resolved}); Current citizen Awareness Score=${score}. Only cite these exact counts if the student asks about current report counts or their score.`;
+    } catch (e) {
+      return "";
+    }
+  }
+
+  async function askGemini(prompt, apiKey, systemPrompt) {
+    const endpoint = `${GEMINI_ENDPOINT_BASE}?key=${encodeURIComponent(apiKey)}`;
 
     const recentHistory = chatHistory.slice(-6);
     const contents = [
@@ -132,7 +440,7 @@ Tone & Personality:
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         system_instruction: {
-          parts: [{ text: MAA_REWA_SYSTEM_PROMPT }]
+          parts: [{ text: systemPrompt + getLivePlatformContext() + "\nWrite in clean plain text without markdown **asterisks**." }]
         },
         contents
       })
@@ -145,30 +453,38 @@ Tone & Personality:
     const text = json?.candidates?.[0]?.content?.parts?.[0]?.text;
     if (!text) throw new Error("Empty Gemini response");
 
-    const cleanReply = text.trim();
+    const cleanReply = text.replace(/\*\*/g, "").trim();
     chatHistory.push({ role: "user", parts: [{ text: prompt }] });
     chatHistory.push({ role: "model", parts: [{ text: cleanReply }] });
     return cleanReply;
   }
 
   async function handleUserQuestion(question) {
-    const trimmed = question.trim();
+    const trimmed = String(question || "").trim();
     if (!trimmed) return;
 
+    const cfg = await loadConfig();
     appendMessage("user", trimmed);
-    const thinkingNode = appendMessage("bot", "Maa Rewa is thinking gently, beta...");
+    const thinkingNode = appendTypingIndicator();
 
     const apiKey = getApiKey();
     if (apiKey) {
       try {
-        const aiText = await askGemini(trimmed, apiKey);
+        const sysPrompt = cfg?.gemini_system_prompt || FALLBACK_CONFIG.gemini_system_prompt;
+        const aiText = await askGemini(trimmed, apiKey, sysPrompt);
         if (thinkingNode) thinkingNode.textContent = aiText;
         return;
       } catch (err) {
         console.warn("Gemini API fallback to offline mode:", err);
+        const saved = localStorage.getItem(window.NarmadaStore.STORAGE_KEYS.GEMINI_KEY);
+        if (!saved && String(err.message).includes("401")) {
+          defaultKeyInvalid = true;
+          updateModeBadge();
+        }
+        updateModeBadge(true);
         const fallback = getOfflineAnswer(trimmed);
         if (thinkingNode) {
-          thinkingNode.textContent = `${fallback}\n\n(Beta, live Gemini could not be reached right now, so Maa Rewa answered from her heart & offline wisdom.)`;
+          thinkingNode.textContent = fallback;
         }
         return;
       }
@@ -176,13 +492,23 @@ Tone & Personality:
 
     setTimeout(() => {
       if (thinkingNode) thinkingNode.textContent = getOfflineAnswer(trimmed);
-    }, 260);
+    }, 320);
+  }
+
+  function escapeHtml(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
   }
 
   window.NarmadaAssistant = {
     initAssistant,
     handleUserQuestion,
     updateModeBadge,
-    getApiKey
+    getApiKey,
+    refreshLanguage,
+    clearChat
   };
 })();
