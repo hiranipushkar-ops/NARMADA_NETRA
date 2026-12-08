@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NARMADA NETRA — Smart Digital Platform for Narmada River Conservation</title>
+  <meta name="description" content="Report river pollution, monitor Narmada water quality, explore pollution hotspots, and ask the Narmada AI Assistant. Every Report Matters. Every Drop Counts." />
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Leaflet CSS for Interactive Map -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+
+  <!-- App Stylesheet -->
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <!-- Top Header & Navigation -->
+  <header class="navbar" id="navbar">
+    <div class="nav-container">
+      <a href="#home" class="brand" data-nav="home">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="18" cy="18" r="17" fill="#0D6E6E" stroke="#5EEAD4" stroke-width="2"/>
+            <path d="M18 7C18 7 11 15.2 11 20.5C11 24.6421 14.134 28 18 28C21.866 28 25 24.6421 25 20.5C25 15.2 18 7 18 7Z" fill="#5EEAD4"/>
+            <circle cx="18" cy="20.5" r="3.2" fill="#0F172A"/>
+            <circle cx="19" cy="19.5" r="1" fill="#FFFFFF"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-title">NARMADA NETRA</span>
+          <span class="brand-tagline" data-i18n="tagline">Every Report Matters. Every Drop Counts.</span>
+        </div>
+      </a>
+
+      <button class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Toggle Menu" aria-expanded="false">
+        <span></span><span></span><span></span>
+      </button>
+
+      <nav class="nav-links" id="navLinks" aria-label="Main Navigation">
+        <button class="nav-link active" data-nav="home" data-i18n="nav_home">Home</button>
+        <button class="nav-link" data-nav="report" data-i18n="nav_report">Report</button>
+        <button class="nav-link" data-nav="quality" data-i18n="nav_quality">Water Quality</button>
+        <button class="nav-link" data-nav="map" data-i18n="nav_map">Pollution Map</button>
+        <button class="nav-link" data-nav="assistant" data-i18n="nav_assistant">Maa Rewa AI</button>
+        <button class="nav-link" data-nav="admin" data-i18n="nav_admin">Admin</button>
+      </nav>
+
+      <div class="nav-actions">
+        <div class="score-pill" id="awarenessScorePill" title="Your Citizen Pollution Awareness Score">
+          <span class="score-icon">🌿</span>
+          <span class="score-label" data-i18n="score_short">Score:</span>
+          <strong id="headerScoreValue">125</strong>
+        </div>
+        <button class="lang-toggle" id="langToggle" type="button" title="Switch Language (English / Hindi)">
+          <span id="langToggleText">हिंदी</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="main-content">
+    <!-- ==================== 1. HOME PAGE ==================== -->
+    <section id="page-home" class="page active">
+      <div class="hero">
+        <div class="hero-content">
+          <div class="hero-badge" data-i18n="hero_badge">Class 12 CS Innovation • Narmada River Conservation</div>
+          <h1 data-i18n="hero_title">Protecting Maa Narmada Through Citizen Action & Smart Data</h1>
+          <p class="hero-subtitle" data-i18n="hero_desc">
+            Narmada Netra connects citizens, water-quality insights, an interactive pollution hotspot map, and an AI conservation assistant to keep India's lifeline clean from Amarkantak to Bharuch.
+          </p>
+          <div class="hero-cta">
+            <button class="btn btn-primary btn-lg" data-nav="report" data-i18n="btn_report_now">📸 Report Pollution Now</button>
+            <button class="btn btn-secondary btn-lg" data-nav="map" data-i18n="btn_view_map">🗺️ Explore Hotspot Map</button>
+          </div>
+
+          <!-- Quick Complaint Tracker Bar -->
+          <div class="quick-tracker">
+            <label for="homeTrackInput" data-i18n="track_label">Track Your Complaint Status:</label>
+            <div class="tracker-input-group">
+              <input type="text" id="homeTrackInput" placeholder="Enter Report ID (e.g. NR-2026-1001)" />
+              <button class="btn btn-dark" id="homeTrackBtn" data-i18n="btn_track">Track</button>
+            </div>
+            <div id="homeTrackResult" class="track-result hidden"></div>
+          </div>
+        </div>
+
+        <div class="hero-visual">
+          <div class="river-card">
+            <div class="river-card-header">
+              <span class="live-dot"></span>
+              <span data-i18n="basin_overview">Narmada Basin Live Snapshot</span>
+            </div>
+            <div class="stat-grid">
+              <div class="stat-box">
+                <span class="stat-num" id="statTotalReports">0</span>
+                <span class="stat-lbl" data-i18n="stat_total">Total Reports</span>
+              </div>
+              <div class="stat-box stat-green">
+                <span class="stat-num" id="statResolved">0</span>
+                <span class="stat-lbl" data-i18n="stat_resolved">Resolved</span>
+              </div>
+              <div class="stat-box stat-amber">
+                <span class="stat-num" id="statPending">0</span>
+                <span class="stat-lbl" data-i18n="stat_active">Pending / Review</span>
+              </div>
+              <div class="stat-box stat-teal">
+                <span class="stat-num">1,312 km</span>
+                <span class="stat-lbl" data-i18n="stat_length">River Length</span>
+              </div>
+            </div>
+            <div class="river-facts">
+              <h4 data-i18n="river_facts_title">About the Narmada River</h4>
+              <ul>
+                <li data-i18n="fact_1"><strong>Origin:</strong> Amarkantak Plateau, Madhya Pradesh (1,057 m elevation)</li>
+                <li data-i18n="fact_2"><strong>Flows Through:</strong> Madhya Pradesh, Maharashtra & Gujarat into the Arabian Sea</li>
+                <li data-i18n="fact_3"><strong>Key Ghats Monitored:</strong> Gwarighat, Bhedaghat, Sethani Ghat, Omkareshwar, Maheshwar</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Four Core Features Grid -->
+      <div class="section-block">
+        <div class="section-header">
+          <h2 data-i18n="features_title">Four Pillars of Narmada Netra</h2>
+          <p data-i18n="features_sub">Simple, practical tools designed for real citizen impact without expensive hardware.</p>
+        </div>
+        <div class="cards-4">
+          <article class="feature-card" data-nav="report">
+            <div class="feature-icon">📸</div>
+            <h3 data-i18n="feat_1_title">1. Report River Pollution</h3>
+            <p data-i18n="feat_1_desc">Upload a photo, select the ghat or location, choose pollution type, and get an instant tracking ID.</p>
+            <span class="card-link" data-i18n="open_feature">Open Feature →</span>
+          </article>
+          <article class="feature-card" data-nav="quality">
+            <div class="feature-icon">💧</div>
+            <h3 data-i18n="feat_2_title">2. Water Quality Info</h3>
+            <p data-i18n="feat_2_desc">Inspect pH, Dissolved Oxygen, BOD, and Turbidity graphs with easy-to-read explanations.</p>
+            <span class="card-link" data-i18n="open_feature">Open Feature →</span>
+          </article>
+          <article class="feature-card" data-nav="map">
+            <div class="feature-icon">🗺️</div>
+            <h3 data-i18n="feat_3_title">3. Pollution Hotspot Map</h3>
+            <p data-i18n="feat_3_desc">Explore colour-coded complaints across Narmada ghats and identify high-report hotspots.</p>
+            <span class="card-link" data-i18n="open_feature">Open Feature →</span>
+          </article>
+          <article class="feature-card" data-nav="assistant">
+            <div class="feature-icon">🪷</div>
+            <h3 data-i18n="feat_4_title">4. Maa Rewa AI</h3>
+            <p data-i18n="feat_4_desc">Speak with Maa Rewa, your loving river mother, about pollution, sewage, and protecting the Narmada.</p>
+            <span class="card-link" data-i18n="open_feature">Open Feature →</span>
+          </article>
+        </div>
+      </div>
+
+      <!-- How It Works Workflow -->
+      <div class="section-block workflow-section">
+        <div class="section-header">
+          <h2 data-i18n="workflow_title">How It Works: From Ghat to Resolution</h2>
+          <p data-i18n="workflow_sub">A complete working demonstration — e.g., spotting garbage dumped at a Jabalpur ghat.</p>
+        </div>
+        <div class="workflow-steps">
+          <div class="step-item">
+            <div class="step-num">1</div>
+            <h4 data-i18n="wf_1_title">Citizen Submits Report</h4>
+            <p data-i18n="wf_1_desc">Uploads photo & selects ghat location.</p>
+          </div>
+          <div class="step-item">
+            <div class="step-num">2</div>
+            <h4 data-i18n="wf_2_title">Complaint Saved</h4>
+            <p data-i18n="wf_2_desc">Report ID generated & stored in database.</p>
+          </div>
+          <div class="step-item">
+            <div class="step-num">3</div>
+            <h4 data-i18n="wf_3_title">Map Updates Live</h4>
+            <p data-i18n="wf_3_desc">Colour-coded marker appears at the location.</p>
+          </div>
+          <div class="step-item">
+            <div class="step-num">4</div>
+            <h4 data-i18n="wf_4_title">Admin Verifies</h4>
+            <p data-i18n="wf_4_desc">Reviews photo & updates status to Under Review.</p>
+          </div>
+          <div class="step-item">
+            <div class="step-num">5</div>
+            <h4 data-i18n="wf_5_title">Resolved & Rewarded</h4>
+            <p data-i18n="wf_5_desc">Status turns Resolved; citizen earns awareness points.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Citizen Awareness & River Conservation Quiz -->
+      <div class="section-block quiz-awareness-grid">
+        <div class="panel awareness-panel">
+          <div class="panel-header">
+            <h3>🏆 <span data-i18n="awareness_title">Citizen Pollution Awareness Score</span></h3>
+            <span class="badge badge-teal" id="citizenRankBadge">Ghat Guardian</span>
+          </div>
+          <p data-i18n="awareness_desc">Earn points for taking care of Maa Narmada! Submit verified pollution reports (+25 pts, +50 pts on resolution) and take the River Conservation Quiz (+10 pts per correct answer).</p>
+          <div class="score-display-card">
+            <div>
+              <span class="score-big" id="homeScoreValue">125</span>
+              <span class="score-unit" data-i18n="points_unit">Awareness Points</span>
+            </div>
+            <div class="progress-wrapper">
+              <div class="progress-labels">
+                <span data-i18n="next_rank">Next Badge: Jal Rakshak (250 pts)</span>
+                <span id="scoreProgressPct">50%</span>
+              </div>
+              <div class="progress-bar">
+                <div class="progress-fill" id="scoreProgressFill" style="width: 50%"></div>
+              </div>
+            </div>
+          </div>
+          <div class="score-breakdown">
+            <span data-i18n="earned_from_reports">Reports Submitted: <strong id="userReportsCount">1</strong></span>
+            <span data-i18n="earned_from_quiz">Quiz Best Score: <strong id="quizBestScore">0/5</strong></span>
+          </div>
+        </div>
+
+        <div class="panel quiz-panel">
+          <div class="panel-header">
+            <h3>🎓 <span data-i18n="quiz_title">River Conservation Quiz</span></h3>
+            <span class="badge badge-green" id="quizCounter">Question 1 / 5</span>
+          </div>
+          <div id="quizContainer">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 2. REPORT POLLUTION PAGE ==================== -->
+    <section id="page-report" class="page">
+      <div class="page-header">
+        <div>
+          <h1 data-i18n="report_page_title">Report River Pollution</h1>
+          <p data-i18n="report_page_sub">Spot waste, sewage, or chemical discharge? Submit a report to alert authorities and plot it on the Narmada map.</p>
+        </div>
+      </div>
+
+      <div class="two-col-layout">
+        <form id="reportForm" class="panel form-panel" novalidate>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="reporterName" data-i18n="lbl_reporter">Your Name (Optional)</label>
+              <input type="text" id="reporterName" placeholder="e.g. Aarav Sharma" />
+            </div>
+            <div class="form-group">
+              <label for="pollutionCategory" data-i18n="lbl_category">Pollution Category *</label>
+              <select id="pollutionCategory" required>
+                <option value="Plastic & Solid Waste" data-i18n="cat_plastic">Plastic & Solid Waste</option>
+                <option value="Sewage / Drain Discharge" data-i18n="cat_sewage">Sewage / Drain Discharge</option>
+                <option value="Industrial Effluent" data-i18n="cat_industrial">Industrial Effluent</option>
+                <option value="Religious / Ritual Waste" data-i18n="cat_ritual">Religious / Ritual Waste</option>
+                <option value="Agricultural Runoff" data-i18n="cat_agri">Agricultural Runoff</option>
+                <option value="Oil / Chemical Spill" data-i18n="cat_oil">Oil / Chemical Spill</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="locationPreset" data-i18n="lbl_location">Ghat / Location Along Narmada *</label>
+              <select id="locationPreset" required>
+                <option value="Gwarighat, Jabalpur" data-lat="23.1112" data-lng="79.9278">Gwarighat, Jabalpur (MP)</option>
+                <option value="Bhedaghat, Jabalpur" data-lat="23.1306" data-lng="79.8012">Bhedaghat / Dhuandhar, Jabalpur (MP)</option>
+                <option value="Tilwara Ghat, Jabalpur" data-lat="23.1055" data-lng="79.8825">Tilwara Ghat, Jabalpur (MP)</option>
+                <option value="Amarkantak Narmada Kund" data-lat="22.6756" data-lng="81.7586">Amarkantak Narmada Kund (MP)</option>
+                <option value="Sethani Ghat, Narmadapuram" data-lat="22.7568" data-lng="77.7235">Sethani Ghat, Narmadapuram (MP)</option>
+                <option value="Omkareshwar Ghat" data-lat="22.2454" data-lng="76.1509">Omkareshwar Ghat, Khandwa (MP)</option>
+                <option value="Ahilya Ghat, Maheshwar" data-lat="22.1742" data-lng="75.5881">Ahilya Ghat, Maheshwar (MP)</option>
+                <option value="Barwani Rajghat" data-lat="22.0633" data-lng="74.8891">Rajghat, Barwani (MP)</option>
+                <option value="Kevadia / Statue of Unity Stretch" data-lat="21.8380" data-lng="73.7191">Kevadia Stretch, Narmada (GJ)</option>
+                <option value="Golden Bridge, Bharuch" data-lat="21.6948" data-lng="72.9875">Golden Bridge, Bharuch (GJ)</option>
+                <option value="custom">Other Custom Location...</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label for="severityLevel" data-i18n="lbl_severity">Severity Level</label>
+              <select id="severityLevel">
+                <option value="High">High — Urgent Action Needed</option>
+                <option value="Medium" selected>Medium — Noticeable Pollution</option>
+                <option value="Low">Low — Minor Litter / Early Sign</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group hidden" id="customLocationGroup">
+            <label for="customLocationInput" data-i18n="lbl_custom_loc">Custom Ghat / Area Name *</label>
+            <input type="text" id="customLocationInput" placeholder="e.g. Mandla Sahastradhara Ghat" />
+            <div class="coord-inputs">
+              <input type="number" step="0.0001" id="customLat" placeholder="Latitude (e.g. 22.598)" value="22.8500" />
+              <input type="number" step="0.0001" id="customLng" placeholder="Longitude (e.g. 80.371)" value="78.8000" />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="pollutionDesc" data-i18n="lbl_desc">Describe What You Observed *</label>
+            <textarea id="pollutionDesc" rows="3" required placeholder="Example: Plastic bags and household waste accumulating near the ghat steps..." ></textarea>
+          </div>
+
+          <div class="form-group">
+            <label data-i18n="lbl_photo">Upload Photograph</label>
+            <div class="upload-area" id="uploadArea">
+              <input type="file" id="photoInput" accept="image/*" hidden />
+              <div class="upload-placeholder" id="uploadPlaceholder">
+                <span class="upload-icon">📷</span>
+                <p data-i18n="upload_prompt">Click to upload a photo or use a sample demo image below</p>
+                <small data-i18n="upload_hint">PNG, JPG up to 5 MB (stored locally for instant demo)</small>
+              </div>
+              <img id="photoPreview" class="photo-preview hidden" alt="Uploaded pollution preview" />
+            </div>
+            <div class="sample-photos">
+              <span data-i18n="demo_photos_lbl">Quick Demo Photos:</span>
+              <button type="button" class="chip-btn" data-sample="plastic">🥤 Plastic Waste</button>
+              <button type="button" class="chip-btn" data-sample="sewage">🚰 Sewage Drain</button>
+              <button type="button" class="chip-btn" data-sample="foam">🏭 Industrial Foam</button>
+              <button type="button" class="chip-btn hidden" id="clearPhotoBtn">✕ Clear</button>
+            </div>
+          </div>
+
+          <button type="submit" class="btn btn-primary btn-block btn-lg" data-i18n="btn_submit_report">
+            🚀 Submit Pollution Report
+          </button>
+        </form>
+
+        <!-- Right column: Confirmation & Complaint Tracker -->
+        <div class="side-stack">
+          <div id="reportConfirmation" class="panel confirmation-panel hidden">
+            <div class="confirm-badge">✓ Report Submitted Successfully</div>
+            <h3 id="confirmReportId">NR-2026-XXXX</h3>
+            <p id="confirmMessage">Your complaint has been saved and plotted on the Narmada Pollution Hotspot Map. You earned <strong>+25 Awareness Points</strong>!</p>
+            <div class="confirm-actions">
+              <button type="button" class="btn btn-secondary" data-nav="map">View on Map</button>
+              <button type="button" class="btn btn-dark" data-nav="admin">Open in Admin Panel</button>
+            </div>
+          </div>
+
+          <div class="panel tracker-panel">
+            <h3>🔍 <span data-i18n="tracker_box_title">Complaint Status Tracker</span></h3>
+            <p class="muted" data-i18n="tracker_box_desc">Enter any Report ID to check whether it is Pending, Under Review, or Resolved.</p>
+            <div class="tracker-input-group">
+              <input type="text" id="pageTrackInput" placeholder="e.g. NR-2026-1001" />
+              <button type="button" class="btn btn-primary" id="pageTrackBtn" data-i18n="btn_track">Track</button>
+            </div>
+            <div id="pageTrackResult" class="track-result hidden"></div>
+
+            <div class="recent-ids">
+              <span class="muted" data-i18n="recent_ids_lbl">Click a recent ID to test:</span>
+              <div id="recentIdChips" class="chip-list"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 3. WATER QUALITY PAGE ==================== -->
+    <section id="page-quality" class="page">
+      <div class="page-header">
+        <div>
+          <h1 data-i18n="quality_page_title">Narmada Water Quality Dashboard</h1>
+          <p data-i18n="quality_page_sub">Visualize key river health indicators across major Narmada monitoring stations with plain-language explanations.</p>
+        </div>
+        <div class="station-selector-wrap">
+          <label for="stationSelect" data-i18n="select_station">Monitoring Station:</label>
+          <select id="stationSelect">
+            <option value="all">All Stations Comparison</option>
+            <option value="amarkantak">Amarkantak (Origin)</option>
+            <option value="jabalpur">Jabalpur (Gwarighat)</option>
+            <option value="narmadapuram">Narmadapuram (Sethani Ghat)</option>
+            <option value="omkareshwar">Omkareshwar</option>
+            <option value="bharuch">Bharuch (Estuary)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- KPI Metric Cards -->
+      <div class="cards-4 kpi-row" id="waterKpiRow">
+        <!-- Populated dynamically by charts.js -->
+      </div>
+
+      <!-- Charts Grid -->
+      <div class="charts-grid">
+        <div class="panel chart-card">
+          <div class="chart-head">
+            <h3>pH Level <span class="badge badge-teal">Safe: 6.5 – 8.5</span></h3>
+            <p class="muted" data-i18n="ph_short">Measures acidity or alkalinity of river water.</p>
+          </div>
+          <div class="canvas-wrap"><canvas id="chartPh"></canvas></div>
+        </div>
+
+        <div class="panel chart-card">
+          <div class="chart-head">
+            <h3>Dissolved Oxygen (DO) <span class="badge badge-green">Healthy: ≥ 6.0 mg/L</span></h3>
+            <p class="muted" data-i18n="do_short">Oxygen available for fish and aquatic organisms.</p>
+          </div>
+          <div class="canvas-wrap"><canvas id="chartDo"></canvas></div>
+        </div>
+
+        <div class="panel chart-card">
+          <div class="chart-head">
+            <h3>Biochemical Oxygen Demand (BOD) <span class="badge badge-amber">Safe: ≤ 3.0 mg/L</span></h3>
+            <p class="muted" data-i18n="bod_short">Shows organic/sewage pollution load in the water.</p>
+          </div>
+          <div class="canvas-wrap"><canvas id="chartBod"></canvas></div>
+        </div>
+
+        <div class="panel chart-card">
+          <div class="chart-head">
+            <h3>Turbidity (NTU) <span class="badge badge-teal">Clear: ≤ 5 NTU</span></h3>
+            <p class="muted" data-i18n="turb_short">Measures water cloudiness from silt, clay, or waste.</p>
+          </div>
+          <div class="canvas-wrap"><canvas id="chartTurbidity"></canvas></div>
+        </div>
+      </div>
+
+      <!-- Water Quality Explanations -->
+      <div class="section-block">
+        <h2 data-i18n="wq_explain_title">Understanding Water Quality Parameters</h2>
+        <div class="cards-4 explain-grid">
+          <div class="panel explain-card">
+            <h4>🧪 pH (Potential of Hydrogen)</h4>
+            <p data-i18n="explain_ph">Scale from 0 to 14. Clean river water stays near neutral (6.5–8.5). Industrial acid or chemical dumps shift pH sharply and harm fish gills.</p>
+          </div>
+          <div class="panel explain-card">
+            <h4>🫧 Dissolved Oxygen (DO)</h4>
+            <p data-i18n="explain_do">The amount of oxygen gas dissolved in water. Above 6 mg/L supports healthy aquatic ecosystems; below 4 mg/L causes fish stress and death.</p>
+          </div>
+          <div class="panel explain-card">
+            <h4>🧫 BOD (Biochemical Oxygen Demand)</h4>
+            <p data-i18n="explain_bod">Measures how much oxygen bacteria consume while breaking down sewage and organic waste. Higher BOD means heavier organic pollution.</p>
+          </div>
+          <div class="panel explain-card">
+            <h4>🌫️ Turbidity</h4>
+            <p data-i18n="explain_turb">Cloudiness caused by suspended mud, sand, algae, or garbage runoff. High turbidity blocks sunlight needed by underwater plants.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 4. POLLUTION HOTSPOT MAP PAGE ==================== -->
+    <section id="page-map" class="page">
+      <div class="page-header">
+        <div>
+          <h1 data-i18n="map_page_title">Pollution Hotspot Map</h1>
+          <p data-i18n="map_page_sub">Interactive OpenStreetMap view of reported pollution complaints along the Narmada River.</p>
+        </div>
+        <div class="map-legend">
+          <span class="legend-item"><span class="dot dot-red"></span> <span data-i18n="status_pending">Pending</span></span>
+          <span class="legend-item"><span class="dot dot-amber"></span> <span data-i18n="status_review">Under Review</span></span>
+          <span class="legend-item"><span class="dot dot-green"></span> <span data-i18n="status_resolved">Resolved</span></span>
+        </div>
+      </div>
+
+      <div class="map-controls panel">
+        <div class="filter-group">
+          <label for="mapCategoryFilter" data-i18n="filter_category">Category:</label>
+          <select id="mapCategoryFilter">
+            <option value="all">All Categories</option>
+            <option value="Plastic & Solid Waste">Plastic & Solid Waste</option>
+            <option value="Sewage / Drain Discharge">Sewage / Drain Discharge</option>
+            <option value="Industrial Effluent">Industrial Effluent</option>
+            <option value="Religious / Ritual Waste">Religious / Ritual Waste</option>
+            <option value="Agricultural Runoff">Agricultural Runoff</option>
+            <option value="Oil / Chemical Spill">Oil / Chemical Spill</option>
+          </select>
+        </div>
+        <div class="filter-group">
+          <label for="mapStatusFilter" data-i18n="filter_status">Status:</label>
+          <select id="mapStatusFilter">
+            <option value="all">All Statuses</option>
+            <option value="Pending">Pending</option>
+            <option value="Under Review">Under Review</option>
+            <option value="Resolved">Resolved</option>
+          </select>
+        </div>
+        <button class="btn btn-secondary" id="resetMapViewBtn" data-i18n="btn_fit_basin">Fit Narmada Basin</button>
+        <button class="btn btn-primary" data-nav="report" data-i18n="btn_add_report">+ Add Report</button>
+      </div>
+
+      <div class="map-layout">
+        <div class="panel map-wrapper">
+          <div id="pollutionMap"></div>
+        </div>
+        <aside class="panel hotspot-sidebar">
+          <h3>🔥 <span data-i18n="hotspots_title">High-Report Areas</span></h3>
+          <p class="muted" data-i18n="hotspots_sub">Click any hotspot to zoom in on the map.</p>
+          <div id="hotspotList" class="hotspot-list">
+            <!-- Populated by map.js -->
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ==================== 5. AI ASSISTANT PAGE ==================== -->
+    <section id="page-assistant" class="page">
+      <div class="page-header">
+        <div>
+          <h1 data-i18n="ai_page_title">Maa Rewa — Your River Mother AI</h1>
+          <p data-i18n="ai_page_sub">Ask Maa Rewa gently about river pollution, sewage effects, water quality, or how you can care for the Narmada.</p>
+        </div>
+        <button class="btn btn-secondary" id="openAiSettingsBtn">⚙️ Gemini API Settings</button>
+      </div>
+
+      <div class="chat-layout">
+        <div class="panel chat-window">
+          <div class="chat-header-bar">
+            <div class="ai-avatar ai-avatar-rewa">🪷</div>
+            <div>
+              <strong>Maa Rewa <span class="rewa-sub">• Sacred Mother Narmada</span></strong>
+              <span class="ai-mode-badge" id="aiModeBadge">Live Gemini 2.5 Flash API Connected</span>
+            </div>
+          </div>
+
+          <div class="chat-messages" id="chatMessages">
+            <!-- Populated by assistant.js -->
+          </div>
+
+          <div class="quick-prompts" id="quickPrompts">
+            <button class="prompt-chip" data-prompt="What are the main causes of pollution in the Narmada River?">Causes of river pollution</button>
+            <button class="prompt-chip" data-prompt="What are the effects of untreated sewage on river water and DO/BOD?">Effects of sewage</button>
+            <button class="prompt-chip" data-prompt="How can students and citizens protect the Narmada River?">Ways to protect rivers</button>
+            <button class="prompt-chip" data-prompt="How do I report river pollution on Narmada Netra?">How to report pollution</button>
+          </div>
+
+          <form class="chat-input-bar" id="chatForm">
+            <input type="text" id="chatInput" placeholder="Talk to Maa Rewa in English or Hindi, beta..." autocomplete="off" />
+            <button type="submit" class="btn btn-primary" data-i18n="btn_send">Send</button>
+          </form>
+        </div>
+
+        <aside class="panel ai-info-sidebar">
+          <h3 data-i18n="ai_topics_title">What You Can Ask</h3>
+          <ul class="topic-list">
+            <li>🏭 Industrial & plastic waste impact</li>
+            <li>🚰 How sewage raises BOD and lowers Dissolved Oxygen</li>
+            <li>🧪 Explaining pH, DO, BOD & Turbidity</li>
+            <li>🙏 Eco-friendly ghat & festival practices</li>
+            <li>📸 Step-by-step guide to filing a complaint</li>
+          </ul>
+          <div class="tip-box">
+            <strong>💡 Class 12 Viva Tip:</strong>
+            <p>This chatbot works immediately using a curated environmental knowledge base, and can also connect directly to Google's <strong>Gemini API</strong> if you paste an API key in Settings.</p>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ==================== 6. ADMIN DASHBOARD PAGE ==================== -->
+    <section id="page-admin" class="page">
+      <div class="page-header">
+        <div>
+          <h1 data-i18n="admin_page_title">Administrator Complaint Dashboard</h1>
+          <p data-i18n="admin_page_sub">Review citizen photographs, inspect locations, and update complaint status from Pending to Resolved.</p>
+        </div>
+        <div class="admin-header-actions">
+          <button class="btn btn-secondary" id="openCloudConfigBtn">☁️ Firebase / Storage Info</button>
+          <button class="btn btn-danger-outline" id="resetDemoDataBtn">↺ Reset Demo Data</button>
+        </div>
+      </div>
+
+      <!-- Simple Student-Friendly Admin Gate -->
+      <div id="adminLoginGate" class="panel admin-login-card">
+        <h3>🔐 <span data-i18n="admin_gate_title">Administrator Access</span></h3>
+        <p class="muted" data-i18n="admin_gate_desc">Enter demo PIN <code>admin123</code> or click Demo Login to verify reports and update their resolution status.</p>
+        <div class="login-controls">
+          <input type="password" id="adminPinInput" placeholder="Enter PIN (admin123)" value="admin123" />
+          <button class="btn btn-primary" id="adminLoginBtn">Unlock Dashboard</button>
+        </div>
+      </div>
+
+      <div id="adminDashboardContent" class="hidden">
+        <div class="cards-4 admin-stats-row">
+          <div class="panel mini-stat">
+            <span class="muted">Total Complaints</span>
+            <strong id="adminTotal">0</strong>
+          </div>
+          <div class="panel mini-stat">
+            <span class="muted">Pending</span>
+            <strong class="text-red" id="adminPending">0</strong>
+          </div>
+          <div class="panel mini-stat">
+            <span class="muted">Under Review</span>
+            <strong class="text-amber" id="adminReview">0</strong>
+          </div>
+          <div class="panel mini-stat">
+            <span class="muted">Resolved</span>
+            <strong class="text-green" id="adminResolved">0</strong>
+          </div>
+        </div>
+
+        <div class="panel admin-table-panel">
+          <div class="table-toolbar">
+            <input type="search" id="adminSearchInput" placeholder="Search by Report ID, location, or category..." />
+            <select id="adminStatusFilter">
+              <option value="all">All Statuses</option>
+              <option value="Pending">Pending</option>
+              <option value="Under Review">Under Review</option>
+              <option value="Resolved">Resolved</option>
+            </select>
+          </div>
+          <div class="table-responsive">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>Report ID</th>
+                  <th>Photo</th>
+                  <th>Location & Category</th>
+                  <th>Description</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="adminTableBody">
+                <!-- Populated by app.js -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Gemini API Settings Modal -->
+  <div id="aiSettingsModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>⚙️ Gemini API Configuration</h3>
+        <button class="close-btn" id="closeAiModal">✕</button>
+      </div>
+      <p class="muted">Optional: Enter a Google Gemini API key to power live AI responses. Leave blank to use the built-in Narmada Conservation Knowledge Engine.</p>
+      <div class="form-group">
+        <label for="geminiApiKeyInput">Gemini API Key</label>
+        <input type="password" id="geminiApiKeyInput" placeholder="AIza..." />
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn-secondary" id="clearGeminiKeyBtn">Use Offline Mode</button>
+        <button class="btn btn-primary" id="saveGeminiKeyBtn">Save Key</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Firebase / Tech Stack Modal -->
+  <div id="cloudConfigModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>☁️ Database & Architecture Info</h3>
+        <button class="close-btn" id="closeCloudModal">✕</button>
+      </div>
+      <p><strong>Current Storage:</strong> Browser <code>localStorage</code> (instant zero-setup persistence for offline classroom & judge demos).</p>
+      <p><strong>Firebase Ready:</strong> To connect cloud Firestore & Firebase Storage, add your Firebase project keys inside <code>js/firebase-config.js</code>.</p>
+      <div class="modal-actions">
+        <button class="btn btn-primary" id="closeCloudModalBtn">Got It</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Admin Report Inspect Modal -->
+  <div id="inspectModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-lg">
+      <div class="modal-head">
+        <h3 id="inspectModalTitle">Inspect Complaint</h3>
+        <button class="close-btn" id="closeInspectModal">✕</button>
+      </div>
+      <div id="inspectModalBody"></div>
+    </div>
+  </div>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <div>
+        <strong>NARMADA NETRA</strong> — <span data-i18n="tagline">Every Report Matters. Every Drop Counts.</span>
+      </div>
+      <div class="muted">Class 12 Computer Science Project • Built with HTML, CSS, JavaScript, Leaflet, Chart.js & Gemini AI</div>
+    </div>
+  </footer>
+
+  <!-- Libraries -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js" crossorigin=""></script>
+
+  <!-- Application Scripts -->
+  <script src="js/firebase-config.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/map.js"></script>
+  <script src="js/charts.js"></script>
+  <script src="js/assistant.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
